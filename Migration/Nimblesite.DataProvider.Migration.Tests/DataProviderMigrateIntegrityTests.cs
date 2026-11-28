@@ -456,6 +456,8 @@ public sealed partial class DataProviderMigrateIntegrityTests(PostgresContainerF
     [Fact]
     public void Migrate_RolesOnlySchemaMigratesAndRerunsClean()
     {
+        // Roles are cluster-wide, so one left by an earlier run would hide the create.
+        ExecuteNonQuery(sql: "DROP ROLE IF EXISTS roles_only_reader");
         var schemaPath = WriteTempSchemaFile(
             contents: """
             name: roles_only
