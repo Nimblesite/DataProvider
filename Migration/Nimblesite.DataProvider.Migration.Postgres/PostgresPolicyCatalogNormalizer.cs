@@ -97,8 +97,8 @@ public static partial class PostgresPolicyCatalogNormalizer
                 {
                     Policies = rls
                         .Policies.Select(p => NormalizePolicy(connection, table, p))
-                        .ToArray()
-                }
+                        .ToArray(),
+                },
             };
     }
 
@@ -106,11 +106,14 @@ public static partial class PostgresPolicyCatalogNormalizer
         NpgsqlConnection connection,
         TableDefinition table
     ) =>
-        table.Columns
-            .Select(c =>
+        table
+            .Columns.Select(c =>
                 c.CheckConstraint is null
                     ? c
-                    : c with { CheckConstraint = Canonicalize(connection, table, c.CheckConstraint) }
+                    : c with
+                    {
+                        CheckConstraint = Canonicalize(connection, table, c.CheckConstraint),
+                    }
             )
             .ToArray();
 
@@ -118,19 +121,21 @@ public static partial class PostgresPolicyCatalogNormalizer
         NpgsqlConnection connection,
         TableDefinition table
     ) =>
-        table.CheckConstraints
-            .Select(cc => cc with
-            {
-                Expression = Canonicalize(connection, table, cc.Expression)
-            })
+        table
+            .CheckConstraints.Select(cc =>
+                cc with
+                {
+                    Expression = Canonicalize(connection, table, cc.Expression),
+                }
+            )
             .ToArray();
 
     private static IndexDefinition[] NormalizeIndexes(
         NpgsqlConnection connection,
         TableDefinition table
     ) =>
-        table.Indexes
-            .Select(i =>
+        table
+            .Indexes.Select(i =>
                 i.Filter is null ? i : i with { Filter = Canonicalize(connection, table, i.Filter) }
             )
             .ToArray();
@@ -140,7 +145,8 @@ public static partial class PostgresPolicyCatalogNormalizer
         TableDefinition table,
         string expression
     ) =>
-        CanonicalizeClause(connection, table, expression, lql: null, name: table.Name) ?? expression;
+        CanonicalizeClause(connection, table, expression, lql: null, name: table.Name)
+        ?? expression;
 
     private static RlsPolicyDefinition NormalizePolicy(
         NpgsqlConnection connection,
@@ -264,6 +270,8 @@ public static partial class PostgresPolicyCatalogNormalizer
         // Implements [MIG-POSTGRES-CATALOG-EQUIVALENT-EXPRESSIONS]: render the
         // parsed predicate in the canonical form instead of raw ToSql(), which
         // prints operator tokens like Plus instead of +.
-        return selection is null ? null : PostgresCheckExpressionNormalizer.RenderCanonical(selection);
+        return selection is null
+            ? null
+            : PostgresCheckExpressionNormalizer.RenderCanonical(selection);
     }
 }

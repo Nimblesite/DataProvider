@@ -55,9 +55,10 @@ public sealed partial class SchemaSupportYamlSerializerTests
     [Fact]
     public void ToYaml_PostgresFunctionOwner_EmitsOwnerAndExplicitSchemasOnly()
     {
-        var yaml = global::Nimblesite.DataProvider.Migration.Tests.TriggerYamlSerializerTests.VerifyCrossClassChecks6(
-            input0: Fixture_ToYaml_PostgresFunctionOwner_EmitsOwnerAndExplicitSchemasOnly_1
-        );
+        var yaml =
+            global::Nimblesite.DataProvider.Migration.Tests.TriggerYamlSerializerTests.VerifyCrossClassChecks6(
+                input0: Fixture_ToYaml_PostgresFunctionOwner_EmitsOwnerAndExplicitSchemasOnly_1
+            );
 
         Assert.Contains("ownerRole: nap_fn_owner", yaml, StringComparison.Ordinal);
         Assert.Contains("searchPath:", yaml, StringComparison.Ordinal);

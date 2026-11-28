@@ -100,7 +100,10 @@ public static partial class PostgresDdlGenerator
         }
 
         sb.AppendLine(";");
-        sb.Append(CultureInfo.InvariantCulture, $"ALTER FUNCTION {signature} OWNER TO {QuoteIdent(ownerRole)}");
+        sb.Append(
+            CultureInfo.InvariantCulture,
+            $"ALTER FUNCTION {signature} OWNER TO {QuoteIdent(ownerRole)}"
+        );
         sb.AppendLine(";");
         sb.Append(
             CultureInfo.InvariantCulture,

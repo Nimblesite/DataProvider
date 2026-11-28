@@ -72,7 +72,8 @@ internal static class PostgresFunctionSupportValidation
         try
         {
             var statements = new Parser().ParseSql($"SELECT {value}", new PostgreSqlDialect());
-            return statements.Count == 1
+            return
+                statements.Count == 1
                 && statements[0] is Statement.Select select
                 && select.Query.Body is SetExpression.SelectExpression body
                 && body.Select.Projection is { Count: 1 } projection
