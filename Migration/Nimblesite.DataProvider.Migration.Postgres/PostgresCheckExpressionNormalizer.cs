@@ -280,6 +280,28 @@ internal static class PostgresCheckExpressionNormalizer
             _ => UnknownPrecedence,
         };
 
+    // Operators with no canonical rewrite still have to render as valid SQL:
+    // the canonical text is parsed again by PostgreSQL when it is compared.
+    private static readonly Dictionary<BinaryOperator, string> OtherOperators = new()
+    {
+        [BinaryOperator.PGLikeMatch] = "~~",
+        [BinaryOperator.PGNotLikeMatch] = "!~~",
+        [BinaryOperator.PGILikeMatch] = "~~*",
+        [BinaryOperator.PGNotILikeMatch] = "!~~*",
+        [BinaryOperator.Arrow] = "->",
+        [BinaryOperator.LongArrow] = "->>",
+        [BinaryOperator.HashArrow] = "#>",
+        [BinaryOperator.HashLongArrow] = "#>>",
+        [BinaryOperator.AtArrow] = "@>",
+        [BinaryOperator.ArrowAt] = "<@",
+        [BinaryOperator.BitwiseAnd] = "&",
+        [BinaryOperator.BitwiseOr] = "|",
+        [BinaryOperator.PGBitwiseXor] = "#",
+        [BinaryOperator.PGBitwiseShiftLeft] = "<<",
+        [BinaryOperator.PGBitwiseShiftRight] = ">>",
+        [BinaryOperator.PGOverlap] = "&&",
+    };
+
     private static string RenderOp(BinaryOperator op)
     {
         if (op == BinaryOperator.Plus)
@@ -305,6 +327,10 @@ internal static class PostgresCheckExpressionNormalizer
         if (op == BinaryOperator.StringConcat)
         {
             return "||";
+        }
+        if (OtherOperators.TryGetValue(op, out var symbol))
+        {
+            return symbol;
         }
         if (op == BinaryOperator.PGRegexMatch)
         {
