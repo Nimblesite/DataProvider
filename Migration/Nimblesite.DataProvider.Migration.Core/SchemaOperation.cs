@@ -164,10 +164,16 @@ public sealed record DropColumnOperation(string Schema, string TableName, string
     : SchemaOperation;
 
 /// <summary>
-/// Drop an index.
+/// Drop an index. <paramref name="Replacing"/> marks a drop that is immediately
+/// followed by re-creating the same index, which loses nothing and so is not
+/// a destructive operation.
 /// </summary>
-public sealed record DropIndexOperation(string Schema, string TableName, string IndexName)
-    : SchemaOperation;
+public sealed record DropIndexOperation(
+    string Schema,
+    string TableName,
+    string IndexName,
+    bool Replacing = false
+) : SchemaOperation;
 
 /// <summary>
 /// Drop a foreign key constraint.

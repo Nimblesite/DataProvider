@@ -281,13 +281,32 @@ public static partial class SchemaDiff
         // Add new indexes
         foreach (var desiredIndex in desired.Indexes)
         {
-            if (!currentIndexes.ContainsKey(desiredIndex.Name))
+            if (!currentIndexes.TryGetValue(desiredIndex.Name, out var currentIndex))
             {
                 logger?.LogDebug(
                     "Index {IndexName} on {Schema}.{Table} not found, will create",
                     desiredIndex.Name,
                     desired.Schema,
                     desired.Name
+                );
+                yield return new CreateIndexOperation(desired.Schema, desired.Name, desiredIndex);
+            }
+            // Implements [MIG-POSTGRES-CATALOG-EQUIVALENT-EXPRESSIONS]: a changed
+            // partial-index predicate is replaced, mirroring check constraints,
+            // using the verifier's own equality so the two can never disagree.
+            else if (!SchemaIntegrityVerifier.SameSql(currentIndex.Filter, desiredIndex.Filter))
+            {
+                logger?.LogDebug(
+                    "Index {IndexName} on {Schema}.{Table} filter drifted, will replace",
+                    desiredIndex.Name,
+                    desired.Schema,
+                    desired.Name
+                );
+                yield return new DropIndexOperation(
+                    desired.Schema,
+                    desired.Name,
+                    desiredIndex.Name,
+                    Replacing: true
                 );
                 yield return new CreateIndexOperation(desired.Schema, desired.Name, desiredIndex);
             }
@@ -526,9 +545,18 @@ public static partial class SchemaDiff
             }
         }
 
+        var currentColumnNames = current
+            .Columns.Select(c => c.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var desiredColumn in desired.Columns)
         {
-            if (desiredColumn.CheckConstraint is null)
+            // A new column's CHECK is created inline by its AddColumnOperation;
+            // emitting ADD CONSTRAINT as well fails on the duplicate name (#103).
+            if (
+                desiredColumn.CheckConstraint is null
+                || !currentColumnNames.Contains(desiredColumn.Name)
+            )
             {
                 continue;
             }

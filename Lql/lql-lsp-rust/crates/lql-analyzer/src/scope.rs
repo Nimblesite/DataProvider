@@ -467,6 +467,27 @@ mod tests {
     }
 
     #[test]
+    fn test_collect_fn_calls_pipeline_nested_in_argument() {
+        let source =
+            "users |> join(orders |> filter(fn(o) => o.total > 10) |> limit(5), on = users.id = orders.user_id) |> select(users.id)";
+        for name in ["join", "filter", "limit", "select"] {
+            assert!(has_call(source, name), "expected {name} in nested pipeline");
+        }
+        assert!(
+            !has_call(source, "orders"),
+            "a table is not a function call"
+        );
+        assert_eq!(
+            collect_function_calls(source)
+                .iter()
+                .filter(|c| c.name == "filter")
+                .count(),
+            1,
+            "nested filter is collected exactly once"
+        );
+    }
+
+    #[test]
     // Implements [LQL-RUST-NAMED-CASE-MATRICES].
     fn test_collect_fn_calls_window_function_cases() {
         for &(input0, input1, input2) in named_cases(NAMED_CASES_3) {
