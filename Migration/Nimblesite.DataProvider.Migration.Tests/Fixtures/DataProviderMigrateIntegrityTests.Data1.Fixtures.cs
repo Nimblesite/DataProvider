@@ -38,6 +38,46 @@ public partial class DataProviderMigrateIntegrityTests
                 - id
         """;
 
+    // Reproduces GitHub issue #137: a secured function (owner, pinned search
+    // path, execute roles, PUBLIC revoked) next to a plain one (no owner, no
+    // search path, PUBLIC execute kept) so every inspected column is exercised.
+    private const string Data_FunctionInspectionSchemaYaml_1 = """
+        name: fn_inspect
+        roles:
+          - name: issue137_fn_owner
+            login: false
+          - name: issue137_fn_caller
+            login: false
+        tables:
+          - name: touches
+            schema: fn_inspect
+            columns:
+              - name: id
+                type: Uuid
+                isNullable: false
+            primaryKey:
+              columns:
+                - id
+        functions:
+          - schema: fn_inspect
+            name: touch
+            returns: void
+            language: sql
+            volatility: volatile
+            securityDefiner: true
+            ownerRole: issue137_fn_owner
+            searchPath: [pg_catalog]
+            executeRoles: [issue137_fn_caller]
+            body: SELECT 1
+          - schema: fn_inspect
+            name: plain_one
+            returns: integer
+            language: sql
+            volatility: immutable
+            revokePublicExecute: false
+            body: SELECT 1
+        """;
+
     private const string Data_TwoSchemaYaml_1 = """
         name: split
         tables:

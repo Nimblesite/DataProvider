@@ -130,9 +130,11 @@ internal static partial class PostgresSupportSchemaInspector
                         Volatility = reader.GetString(6),
                         SecurityDefiner = reader.GetBoolean(7),
                         Body = reader.GetString(8),
-                        OwnerRole = reader.GetString(10),
-                        SearchPath = ParseSearchPathConfig(reader.IsDBNull(11) ? null : reader.GetString(11)),
-                        RevokePublicExecute = reader.GetBoolean(9),
+                        OwnerRole = reader.GetString(9),
+                        SearchPath = ParseSearchPathConfig(
+                            reader.IsDBNull(10) ? null : reader.GetString(10)
+                        ),
+                        RevokePublicExecute = reader.GetBoolean(11),
                         ExecuteRoles = reader.GetValue(12) as string[] ?? [],
                     }
                 );

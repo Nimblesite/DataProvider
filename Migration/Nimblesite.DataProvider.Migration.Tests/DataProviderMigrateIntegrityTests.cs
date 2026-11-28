@@ -163,6 +163,72 @@ public sealed partial class DataProviderMigrateIntegrityTests(PostgresContainerF
     }
 
     /// <summary>
+    /// Regression for GitHub issue #137: the functions catalog reader must map
+    /// owner, search path and PUBLIC-execute columns to the positions the query
+    /// selects them in. Reading them shifted made every schema that declares a
+    /// function fail integrity inspection with "Reading as 'System.String' is
+    /// not supported for fields having DataTypeName 'boolean'".
+    /// </summary>
+    [Fact]
+    public void Migrate_SchemaWithFunctionsPassesIntegrityInspectionAndRerunsClean()
+    {
+        ExecuteNonQuery(sql: "CREATE SCHEMA IF NOT EXISTS fn_inspect");
+        var schemaPath = WriteTempSchemaFile(contents: Data_FunctionInspectionSchemaYaml_1);
+
+        try
+        {
+            var first = RunMigrate(schemaPath: schemaPath);
+            Assert.DoesNotContain(
+                expectedSubstring: "schema integrity inspection failed",
+                actualString: first.Output,
+                comparisonType: StringComparison.Ordinal
+            );
+            VerifyReusableWorkflow15(
+                input0: first,
+                value0: 0,
+                value1: "Migration completed successfully"
+            );
+
+            var functions = Ok(
+                actual: PostgresSchemaInspector.Inspect(_connection, schemaName: "fn_inspect")
+            ).Value.Functions;
+            Assert.Equal(expected: 2, actual: functions.Count);
+
+            var secured = Assert.Single(functions, f => f.Name == "touch");
+            Assert.Equal(expected: "fn_inspect", actual: secured.Schema);
+            Assert.Equal(expected: "void", actual: secured.Returns);
+            Assert.Equal(expected: "sql", actual: secured.Language);
+            Assert.Equal(expected: "volatile", actual: secured.Volatility);
+            Assert.True(condition: secured.SecurityDefiner);
+            Assert.Equal(expected: "issue137_fn_owner", actual: secured.OwnerRole);
+            Assert.Equal(expected: ["pg_catalog"], actual: secured.SearchPath);
+            Assert.True(condition: secured.RevokePublicExecute);
+            Assert.Equal(expected: ["issue137_fn_caller"], actual: secured.ExecuteRoles);
+
+            var plain = Assert.Single(functions, f => f.Name == "plain_one");
+            Assert.Equal(expected: "integer", actual: plain.Returns);
+            Assert.Equal(expected: "immutable", actual: plain.Volatility);
+            Assert.False(condition: plain.SecurityDefiner);
+            Assert.False(condition: string.IsNullOrEmpty(plain.OwnerRole));
+            Assert.NotEqual(expected: "issue137_fn_owner", actual: plain.OwnerRole);
+            Assert.Empty(collection: plain.SearchPath);
+            Assert.False(condition: plain.RevokePublicExecute);
+            Assert.Empty(collection: plain.ExecuteRoles);
+
+            var second = RunMigrate(schemaPath: schemaPath);
+            VerifyReusableWorkflow15(
+                input0: second,
+                value0: 0,
+                value1: "Schema is up to date — no operations needed"
+            );
+        }
+        finally
+        {
+            File.Delete(path: schemaPath);
+        }
+    }
+
+    /// <summary>
     /// Implements [MIG-POSTGRES-CATALOG-EQUIVALENT-EXPRESSIONS]: the actual Osprey
     /// package-registry schema declares partial unique indexes and check
     /// constraints whose catalog forms differ textually from the YAML
@@ -175,9 +241,7 @@ public sealed partial class DataProviderMigrateIntegrityTests(PostgresContainerF
     public void Migrate_OspreyRegistryOwnershipSchemaAppliesAndRerunReportsZeroOperations()
     {
         ExecuteNonQuery(sql: "CREATE SCHEMA IF NOT EXISTS registry");
-        var schemaPath = WriteTempSchemaFile(
-            contents: Data_OspreyRegistryOwnershipSchemaYaml_1
-        );
+        var schemaPath = WriteTempSchemaFile(contents: Data_OspreyRegistryOwnershipSchemaYaml_1);
 
         try
         {
@@ -212,9 +276,7 @@ public sealed partial class DataProviderMigrateIntegrityTests(PostgresContainerF
     public void Migrate_GenuinelyDifferentPredicatesAreNotTreatedAsEquivalent()
     {
         ExecuteNonQuery(sql: "CREATE SCHEMA IF NOT EXISTS registry");
-        var schemaPath = WriteTempSchemaFile(
-            contents: Data_OspreyRegistryOwnershipSchemaYaml_1
-        );
+        var schemaPath = WriteTempSchemaFile(contents: Data_OspreyRegistryOwnershipSchemaYaml_1);
         var tamperedPath = WriteTempSchemaFile(
             contents: Data_OspreyRegistryOwnershipTamperedPredicatesYaml_1
         );
