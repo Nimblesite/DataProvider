@@ -128,7 +128,8 @@ jobs:
   # Track 2: Build All -> LQL Tests -> Migration Tests -> Sync Tests
   build-and-test:
     name: Build + LQL / Migration / Sync Tests
-    runs-on: ubuntu-latest
+    # ubuntu-latest moved to 26.04, which the pinned Playwright cannot install Chromium on.
+    runs-on: ubuntu-24.04
     # 15min was insufficient since the new ANTLR Postgres parser + vector
     # support landed: pgvector image pull, cargo-tarpaulin install, full
     # Sync test matrix, and the new Postgres E2E vector tests push the
