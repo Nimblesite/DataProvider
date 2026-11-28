@@ -198,7 +198,7 @@ internal static class PostgresCheckExpressionNormalizer
         }
         if (expression is Expression.BinaryOp bin)
         {
-            return $"{Render(bin.Left)} {RenderOp(bin.Op)} {Render(bin.Right)}";
+            return $"{RenderOperand(bin.Left, bin.Op, isRight: false)} {RenderOp(bin.Op)} {RenderOperand(bin.Right, bin.Op, isRight: true)}";
         }
         if (expression is Expression.AnyOp && TryRewriteAnyArrayToIn(expression) is { } inList)
         {
@@ -210,13 +210,75 @@ internal static class PostgresCheckExpressionNormalizer
         }
         if (expression is Expression.Cast cast)
         {
-            return Render(cast.Expression);
+            // Only casts PostgreSQL adds on its own are noise; any other cast
+            // changes the predicate's meaning and must survive.
+            return IsRedundantCast(cast)
+                ? Render(cast.Expression)
+                : $"{Parenthesize(cast.Expression, !IsAtomic(cast.Expression))}::{cast.DataType.ToSql()}";
         }
         // Preserve every unhandled expression rather than discarding its
         // operands. A lossy fallback makes CHECK constraints look different
         // on every rerun and can conceal meaningful predicate changes.
         return expression.ToSql();
     }
+
+    // Simplify strips every parenthesis PostgreSQL deparses, so the grouping
+    // the tree encodes is written back wherever precedence would regroup it.
+    private static string RenderOperand(Expression operand, BinaryOperator parent, bool isRight) =>
+        Parenthesize(operand, NeedsParentheses(operand, parent, isRight));
+
+    private static string Parenthesize(Expression expression, bool wrap) =>
+        wrap ? $"({Render(expression)})" : Render(expression);
+
+    private static bool NeedsParentheses(Expression operand, BinaryOperator parent, bool isRight)
+    {
+        if (operand is not Expression.BinaryOp child)
+        {
+            // AND/OR bind looser than every non-binary predicate (IS NULL, IN,
+            // BETWEEN, NOT); tighter operators need the operand kept whole.
+            return Precedence(parent) > AndPrecedence && !IsAtomic(operand);
+        }
+        var (inner, outer) = (Precedence(child.Op), Precedence(parent));
+        return inner == UnknownPrecedence
+            || outer == UnknownPrecedence
+            || inner < outer
+            || (inner == outer && (isRight || inner == ComparisonPrecedence));
+    }
+
+    private static bool IsAtomic(Expression expression) =>
+        expression
+            is Expression.Identifier
+                or Expression.CompoundIdentifier
+                or Expression.LiteralValue
+                or Expression.Function
+                or Expression.Nested
+                or Expression.Cast;
+
+    private const int UnknownPrecedence = 0;
+    private const int AndPrecedence = 2;
+    private const int ComparisonPrecedence = 3;
+
+    // PostgreSQL operator precedence, loosest first.
+    private static int Precedence(BinaryOperator op) =>
+        op switch
+        {
+            BinaryOperator.Or => 1,
+            BinaryOperator.And => AndPrecedence,
+            BinaryOperator.Eq
+            or BinaryOperator.NotEq
+            or BinaryOperator.Lt
+            or BinaryOperator.LtEq
+            or BinaryOperator.Gt
+            or BinaryOperator.GtEq => ComparisonPrecedence,
+            BinaryOperator.StringConcat
+            or BinaryOperator.PGRegexMatch
+            or BinaryOperator.PGRegexNotMatch
+            or BinaryOperator.PGRegexIMatch
+            or BinaryOperator.PGRegexNotIMatch => 4,
+            BinaryOperator.Plus or BinaryOperator.Minus => 5,
+            BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Modulo => 6,
+            _ => UnknownPrecedence,
+        };
 
     private static string RenderOp(BinaryOperator op)
     {

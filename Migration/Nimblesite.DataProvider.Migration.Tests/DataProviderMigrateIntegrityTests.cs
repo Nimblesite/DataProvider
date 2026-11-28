@@ -335,6 +335,168 @@ public sealed partial class DataProviderMigrateIntegrityTests(PostgresContainerF
         }
     }
 
+    /// <summary>
+    /// Implements [MIG-POSTGRES-CATALOG-EQUIVALENT-EXPRESSIONS]: predicates added
+    /// to an existing table keep their declared grouping and casts, and a
+    /// regrouped predicate is a real change that gets applied.
+    /// </summary>
+    [Fact]
+    public void Migrate_PredicatesAddedToExistingTableKeepGroupingAndRegroupingIsApplied()
+    {
+        const string grouped = "(a > 0 OR b > 0) AND c > 0";
+        const string regrouped = "a > 0 OR (b > 0 AND c > 0)";
+        const string groupedLive = "(((a > 0) OR (b > 0)) AND (c > 0))";
+        const string regroupedLive = "((a > 0) OR ((b > 0) AND (c > 0)))";
+        var basePath = WriteTempSchemaFile(contents: PredicateGroupingYaml(predicates: null));
+        var groupedPath = WriteTempSchemaFile(
+            contents: PredicateGroupingYaml(predicates: (grouped, "(a + b) * c > 10"))
+        );
+        var regroupedPath = WriteTempSchemaFile(
+            contents: PredicateGroupingYaml(predicates: (regrouped, "a + b * c > 10"))
+        );
+
+        try
+        {
+            var created = RunMigrate(schemaPath: basePath);
+            Assert.Equal(expected: 0, actual: created.ExitCode);
+
+            var added = RunMigrate(schemaPath: groupedPath);
+            Assert.True(condition: added.ExitCode == 0, userMessage: added.Output);
+            Assert.Contains(
+                expectedSubstring: "Migration completed successfully",
+                actualString: added.Output,
+                comparisonType: StringComparison.Ordinal
+            );
+            AssertGroupingPredicates(
+                logical: groupedLive,
+                arithmetic: "CHECK ((((a + b) * c) > 10))"
+            );
+            Assert.Equal(
+                expected: "CHECK ((((a)::numeric / (b)::numeric) > 0.5))",
+                actual: CheckDefinition(name: "ck_grouping_cast")
+            );
+
+            var rerun = RunMigrate(schemaPath: groupedPath);
+            Assert.True(condition: rerun.ExitCode == 0, userMessage: rerun.Output);
+            Assert.Contains(
+                expectedSubstring: "Schema is up to date — no operations needed",
+                actualString: rerun.Output,
+                comparisonType: StringComparison.Ordinal
+            );
+
+            var changed = RunMigrate(schemaPath: regroupedPath);
+            Assert.True(condition: changed.ExitCode == 0, userMessage: changed.Output);
+            Assert.DoesNotContain(
+                expectedSubstring: "Schema is up to date — no operations needed",
+                actualString: changed.Output,
+                comparisonType: StringComparison.Ordinal
+            );
+            AssertGroupingPredicates(
+                logical: regroupedLive,
+                arithmetic: "CHECK (((a + (b * c)) > 10))"
+            );
+
+            var settled = RunMigrate(schemaPath: regroupedPath);
+            Assert.True(condition: settled.ExitCode == 0, userMessage: settled.Output);
+            Assert.Contains(
+                expectedSubstring: "Schema is up to date — no operations needed",
+                actualString: settled.Output,
+                comparisonType: StringComparison.Ordinal
+            );
+            AssertGroupingPredicates(
+                logical: regroupedLive,
+                arithmetic: "CHECK (((a + (b * c)) > 10))"
+            );
+        }
+        finally
+        {
+            File.Delete(path: basePath);
+            File.Delete(path: groupedPath);
+            File.Delete(path: regroupedPath);
+        }
+    }
+
+    private void AssertGroupingPredicates(string logical, string arithmetic)
+    {
+        Assert.Equal(
+            expected: $"CHECK ({logical})",
+            actual: CheckDefinition(name: "ck_grouping_logical")
+        );
+        Assert.Equal(expected: arithmetic, actual: CheckDefinition(name: "ck_grouping_arith"));
+        Assert.EndsWith(
+            expectedEndString: $"WHERE {logical}",
+            actualString: Scalar(
+                sql: "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_grouping_logical'"
+            ),
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Equal(
+            expected: logical,
+            actual: Scalar(sql: "SELECT qual FROM pg_policies WHERE policyname = 'p_grouping'")
+        );
+    }
+
+    private string CheckDefinition(string name) =>
+        Scalar(
+            sql: $"SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = '{name}'"
+        );
+
+    private string Scalar(string sql)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar() as string ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Implements [MIG-POSTGRES-CUSTOM-SCHEMA]: a schema that declares only
+    /// roles has no table, function or grant to name a target schema, so it
+    /// migrates against the default one instead of being rejected.
+    /// </summary>
+    [Fact]
+    public void Migrate_RolesOnlySchemaMigratesAndRerunsClean()
+    {
+        // Roles are cluster-wide, so one left by an earlier run would hide the create.
+        ExecuteNonQuery(sql: "DROP ROLE IF EXISTS roles_only_reader");
+        var schemaPath = WriteTempSchemaFile(
+            contents: """
+            name: roles_only
+            roles:
+              - name: roles_only_reader
+                login: false
+            """
+        );
+
+        try
+        {
+            var first = RunMigrate(schemaPath: schemaPath);
+            Assert.True(condition: first.ExitCode == 0, userMessage: first.Output);
+            Assert.Contains(
+                expectedSubstring: "Migration completed successfully",
+                actualString: first.Output,
+                comparisonType: StringComparison.Ordinal
+            );
+            Assert.Equal(
+                expected: "roles_only_reader",
+                actual: Scalar(
+                    sql: "SELECT rolname::text FROM pg_roles WHERE rolname = 'roles_only_reader' AND NOT rolcanlogin"
+                )
+            );
+
+            var rerun = RunMigrate(schemaPath: schemaPath);
+            Assert.True(condition: rerun.ExitCode == 0, userMessage: rerun.Output);
+            Assert.Contains(
+                expectedSubstring: "Schema is up to date — no operations needed",
+                actualString: rerun.Output,
+                comparisonType: StringComparison.Ordinal
+            );
+        }
+        finally
+        {
+            File.Delete(path: schemaPath);
+        }
+    }
+
     private static SchemaDefinition CreateAgentConfigsSchema(bool nameIsNullable) =>
         Schema
             .Define(name: "nap")

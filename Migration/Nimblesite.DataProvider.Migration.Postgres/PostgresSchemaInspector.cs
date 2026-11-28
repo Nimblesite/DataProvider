@@ -187,7 +187,6 @@ public static partial class PostgresSchemaInspector
                     var indexName = reader.GetString(0);
                     var isUnique = reader.GetBoolean(1);
                     var indexDef = reader.GetString(2);
-                    var dbg = reader.IsDBNull(3) ? "<null>" : $"{reader.GetValue(3)}";
                     var columnNames = reader.IsDBNull(3) ? [] : (string[])reader.GetValue(3);
                     var hasExpressions = reader.IsDBNull(4) ? false : reader.GetBoolean(4);
                     // Implements [MIG-POSTGRES-CATALOG-EQUIVALENT-EXPRESSIONS]:

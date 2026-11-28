@@ -613,4 +613,42 @@ public partial class DataProviderMigrateIntegrityTests
               - { columns: [actor_principal_id], referencedSchema: registry, referencedTable: principals, referencedColumns: [id], onDelete: Restrict, onUpdate: Restrict }
             rowLevelSecurity: { enabled: true, forced: true, policies: [] }
         """;
+
+    private static string PredicateGroupingYaml((string Logical, string Arithmetic)? predicates) =>
+        $$"""
+        name: grouping
+        tables:
+          - name: grouping_rows
+            schema: public
+            columns:
+              - { name: id, type: Int, isNullable: false }
+              - { name: a, type: Int, isNullable: false }
+              - { name: b, type: Int, isNullable: false }
+              - { name: c, type: Int, isNullable: false }
+            primaryKey: { columns: [id] }
+        {{(
+            predicates is not { } p
+                ? "    rowLevelSecurity: { enabled: true, forced: true, policies: [] }"
+                : $"""
+                      checkConstraints:
+                        - name: ck_grouping_logical
+                          expression: "{p.Logical}"
+                        - name: ck_grouping_arith
+                          expression: "{p.Arithmetic}"
+                        - name: ck_grouping_cast
+                          expression: "(a::numeric / b) > 0.5"
+                      indexes:
+                        - name: ix_grouping_logical
+                          columns: [a]
+                          filter: "{p.Logical}"
+                      rowLevelSecurity:
+                        enabled: true
+                        forced: true
+                        policies:
+                          - name: p_grouping
+                            operations: [Select]
+                            usingSql: "{p.Logical}"
+                  """
+        )}}
+        """;
 }
