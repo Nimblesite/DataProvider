@@ -274,9 +274,10 @@ public static partial class Program
             .Concat(schema.Grants.Select(g => g.Schema))
             .Distinct()
             .ToArray();
-        if (schemas.Length == 1)
+        if (schemas.Length <= 1)
         {
-            return schemas[0];
+            // Nothing schema-scoped is declared (roles only): inspect the default schema.
+            return schemas.FirstOrDefault("public");
         }
         Console.WriteLine(
             $"Error: PostgreSQL migration supports exactly one target schema; found: {string.Join(", ", schemas)}"
