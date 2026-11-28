@@ -162,7 +162,7 @@ public static class MigrationRunner
         op
             is DropTableOperation
                 or DropColumnOperation
-                or DropIndexOperation
+                or DropIndexOperation { Replacing: false }
                 or DropForeignKeyOperation
                 or DropFunctionOperation
                 or RevokePrivilegesOperation

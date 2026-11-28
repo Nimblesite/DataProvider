@@ -730,7 +730,7 @@ public static class SchemaIntegrityVerifier
         actual.Count == expected.Count
         && actual.Zip(expected).All(pair => same(pair.First, pair.Second));
 
-    private static bool SameSql(string? actual, string? expected) =>
+    internal static bool SameSql(string? actual, string? expected) =>
         string.Equals(NormalizeSql(actual), NormalizeSql(expected), StringComparison.Ordinal);
 
     private static string NormalizeSql(string? value)
