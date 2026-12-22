@@ -463,7 +463,11 @@ suite("LSP Protocol E2E Tests", function () {
   }
 
   // Implements [LQL-PROTOCOL-SHARED-SCENARIOS].
-  async function requestCompletion(uri: string, position: LspPosition, message: string): Promise<unknown> {
+  async function requestCompletion(
+    uri: string,
+    position: LspPosition,
+    message: string
+  ): Promise<unknown> {
     const result = await requestAt("textDocument/completion", uri, position);
     assert.ok(result !== null && result !== undefined, message);
     return result;
@@ -489,11 +493,7 @@ suite("LSP Protocol E2E Tests", function () {
   }
 
   // Implements [LQL-PROTOCOL-SHARED-SCENARIOS].
-  function assertTextIncludes(text: string, expectations: readonly (readonly [string, string, boolean?])[]): void {
-    for (const [needle, message, ignoreCase = true] of expectations) {
-      assert.ok((ignoreCase ? text.toLowerCase() : text).includes(needle), message);
-    }
-  }
+  function assertTextIncludes(text: string, expectations: readonly (readonly [string, string, boolean?])[]): void { for (const [needle, message, ignoreCase = true] of expectations) { assert.ok((ignoreCase ? text.toLowerCase() : text).includes(needle), message); } }
 
   // Implements [LQL-PROTOCOL-SHARED-SCENARIOS].
   async function initializeAndHoverText(
@@ -547,7 +547,10 @@ suite("LSP Protocol E2E Tests", function () {
   }
 
   // Implements [LQL-PROTOCOL-SHARED-SCENARIOS].
-  function requireRangeStart(range: LspRange | undefined, rangeMessage: string): NonNullable<LspRange["start"]> {
+  function requireRangeStart(
+    range: LspRange | undefined,
+    rangeMessage: string
+  ): NonNullable<LspRange["start"]> {
     const resolved = requireRange(range, rangeMessage);
     assert.ok(resolved.start !== undefined, "Range must have start");
     return resolved.start;
@@ -575,7 +578,11 @@ suite("LSP Protocol E2E Tests", function () {
   }
 
   // Implements [LQL-PROTOCOL-SHARED-SCENARIOS].
-  function findCompletionItem(items: readonly LspCompletionItem[], label: string, message: string): LspCompletionItem {
+  function findCompletionItem(
+    items: readonly LspCompletionItem[],
+    label: string,
+    message: string
+  ): LspCompletionItem {
     const item = items.find((i) => i.label === label);
     assert.ok(item !== undefined, message);
     return item;
@@ -602,7 +609,11 @@ suite("LSP Protocol E2E Tests", function () {
   }
 
   // Implements [LQL-PROTOCOL-SHARED-SCENARIOS].
-  async function initializeAndReadCompletionLabels(uri: string, content: string, character: number): Promise<string[]> {
+  async function initializeAndReadCompletionLabels(
+    uri: string,
+    content: string,
+    character: number
+  ): Promise<string[]> {
     await initServer();
     const items = await openAndReadCompletions(uri, content, character);
     return items.map((i) => i.label);
@@ -641,7 +652,7 @@ suite("LSP Protocol E2E Tests", function () {
     message: string
   ): Promise<LspHoverResult> {
     await initServer();
-
+    
     await openDocument(uri, content);
 
     const hover = await hoverAt(uri, { line: line, character: character }, message);
@@ -975,11 +986,7 @@ suite("LSP Protocol E2E Tests", function () {
       (d) => d.severity === 1 && d.source === "lql"
     );
 
-    await requestCompletion(
-      "file:///test/complex.lql",
-      { line: 17, character: 0 },
-      "Should provide completions in complex document"
-    );
+    await requestCompletion("file:///test/complex.lql", { line: 17, character: 0 }, "Should provide completions in complex document");
   });
 
   test("should handle window function documents cleanly", async function () {
@@ -1038,11 +1045,7 @@ suite("LSP Protocol E2E Tests", function () {
 
     await openDocument("file:///test/reopen.lql", "orders |> select(orders.total)");
 
-    await requestCompletion(
-      "file:///test/reopen.lql",
-      { line: 0, character: 30 },
-      "Should provide completions after reopen"
-    );
+    await requestCompletion("file:///test/reopen.lql", { line: 0, character: 30 }, "Should provide completions after reopen");
   });
 
   // ═══════════════════════════════════════════════════════════════
@@ -1054,10 +1057,7 @@ suite("LSP Protocol E2E Tests", function () {
     const content = `let active_users = users
 |> filter(fn(row) => row.users.status = 'active')
 |> `;
-    const items = await openAndReadCompletionsAt("file:///test/intellisense_proof1.lql", content, {
-      line: 2,
-      character: 3,
-    });
+    const items = await openAndReadCompletionsAt("file:///test/intellisense_proof1.lql", content, { line: 2, character: 3 });
     const labels = items.map((i) => i.label);
 
     // All pipeline operations MUST be offered after |>
@@ -1089,11 +1089,7 @@ suite("LSP Protocol E2E Tests", function () {
   });
 
   test("PROOF: IntelliSense delivers function completions inside select() arguments", async function () {
-    const labels = await initializeAndReadCompletionLabels(
-      "file:///test/intellisense_proof2.lql",
-      "orders |> select(",
-      17
-    );
+    const labels = await initializeAndReadCompletionLabels("file:///test/intellisense_proof2.lql", "orders |> select(", 17);
 
     // Aggregate functions MUST be available inside select()
     const requiredFunctions = ["count", "sum", "avg", "max", "min"];
@@ -1180,83 +1176,43 @@ suite("LSP Protocol E2E Tests", function () {
 |> order_by(order_count desc)
 |> limit(100)
 |> offset(10)`;
-
+    
     const /* Const assertion retains readonly literal shapes for these scenario inputs. */ steps = [
-        {
-          line: 1,
-          character: 5,
-          hoverMessage: "Hover for 'filter' must return data",
-          assertContents: true,
-          previous: [],
-          current: [
-            ["filter", "Hover must mention 'filter'", false],
-            ["fn(", "Hover must show lambda syntax for filter", false],
-            ["```", "Hover must contain code block with signature", false],
-          ],
-        },
-        {
-          line: 2,
-          character: 5,
-          hoverMessage: "Hover for 'join' must return data",
-          assertContents: false,
-          previous: [],
-          current: [
-            ["join", "Hover must describe join"],
-            ["```", "Hover must contain code signature for join", false],
-          ],
-        },
-        {
-          line: 3,
-          character: 5,
-          hoverMessage: "Hover for 'select' must return data",
-          assertContents: false,
-          previous: [],
-          current: [["select", "Hover must describe select"]],
-        },
-        {
-          line: 4,
-          character: 5,
-          hoverMessage: "Hover for 'group_by' must return data",
-          assertContents: false,
-          previous: [["project", "Hover must explain select is for projection"]],
-          current: [["group", "Hover must describe grouping"]],
-        },
-        {
-          line: 5,
-          character: 5,
-          hoverMessage: "Hover for 'having' must return data",
-          assertContents: false,
-          previous: [["group", "Hover must describe grouping"]],
-          current: [["having", "Hover must describe having"]],
-        },
-        {
-          line: 6,
-          character: 5,
-          hoverMessage: "Hover for 'order_by' must return data",
-          assertContents: false,
-          previous: [["filter", "Having hover must mention filtering groups"]],
-          current: [],
-        },
-        {
-          line: 7,
-          character: 5,
-          hoverMessage: "Hover for 'limit' must return data",
-          assertContents: false,
-          previous: [["order", "Hover must describe ordering"]],
-          current: [],
-        },
-        {
-          line: 8,
-          character: 5,
-          hoverMessage: "Hover for 'offset' must return data",
-          assertContents: false,
-          previous: [["limit", "Hover must describe limit"]],
-          current: [
-            ["offset", "Hover must describe offset"],
-            ["skip", "Offset hover must mention skipping rows"],
-          ],
-        },
-      ] as const;
+      { line: 1, character: 5, hoverMessage: "Hover for 'filter' must return data", assertContents: true, previous: [], current: [
+        ["filter", "Hover must mention 'filter'", false],
+        ["fn(", "Hover must show lambda syntax for filter", false],
+        ["```", "Hover must contain code block with signature", false],
+      ] },
+      { line: 2, character: 5, hoverMessage: "Hover for 'join' must return data", assertContents: false, previous: [], current: [
+        ["join", "Hover must describe join"],
+        ["```", "Hover must contain code signature for join", false],
+      ] },
+      { line: 3, character: 5, hoverMessage: "Hover for 'select' must return data", assertContents: false, previous: [], current: [
+        ["select", "Hover must describe select"],
+      ] },
+      { line: 4, character: 5, hoverMessage: "Hover for 'group_by' must return data", assertContents: false, previous: [
+        ["project", "Hover must explain select is for projection"],
+      ], current: [
+        ["group", "Hover must describe grouping"],
+      ] },
+      { line: 5, character: 5, hoverMessage: "Hover for 'having' must return data", assertContents: false, previous: [
+        ["group", "Hover must describe grouping"],
+      ], current: [
+        ["having", "Hover must describe having"],
+      ] },
+      { line: 6, character: 5, hoverMessage: "Hover for 'order_by' must return data", assertContents: false, previous: [
+        ["filter", "Having hover must mention filtering groups"],
+      ], current: [] },
+      { line: 7, character: 5, hoverMessage: "Hover for 'limit' must return data", assertContents: false, previous: [
+        ["order", "Hover must describe ordering"],
+      ], current: [] },
+      { line: 8, character: 5, hoverMessage: "Hover for 'offset' must return data", assertContents: false, previous: [
+        ["limit", "Hover must describe limit"],
+      ], current: [
+        ["offset", "Hover must describe offset"],
+        ["skip", "Offset hover must mention skipping rows"],
+      ] },
+    ] as const;
 
     await initServer();
     await openDocument(uri, content);
@@ -1372,10 +1328,7 @@ suite("LSP Protocol E2E Tests", function () {
     assert.strictEqual(tableHover, null, "Custom table names must NOT trigger hover (not a language construct)");
 
     // Hover over 'some_column' — not a keyword, should return null
-    const colHover = await requestAt("textDocument/hover", "file:///test/intelliprompt_null.lql", {
-      line: 0,
-      character: 45,
-    });
+    const colHover = await requestAt("textDocument/hover", "file:///test/intelliprompt_null.lql", { line: 0, character: 45 });
     assert.strictEqual(colHover, null, "Custom column names must NOT trigger hover");
   });
 
@@ -1548,10 +1501,10 @@ let final_report = users_active
     assert.ok(symbols !== undefined, "Must get symbol result (even if empty array)");
 
     // Step 6: Request formatting
-    await client.request("textDocument/formatting", {
+    (await client.request("textDocument/formatting", {
       textDocument: { uri: "file:///test/full_workflow.lql" },
       options: { tabSize: 4, insertSpaces: true },
-    });
+    }));
     // Formatting may return null if already formatted
     // Just assert it doesn't error
 
