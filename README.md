@@ -108,6 +108,8 @@ make ci            # lint + test + build
 
 See [CLAUDE.md](CLAUDE.md) for code style, architecture rules, and testing requirements. Log an issue or start a discussion before submitting non-trivial PRs.
 
+To work on it from your phone with Claude Code, Codex or Google Antigravity, see [CLOUD-SETUP.md](CLOUD-SETUP.md).
+
 ## License
 
 MIT © 2026 Nimblesite Pty Ltd. See [LICENSE](./LICENSE).

@@ -1,0 +1,19 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || bash \"$CLAUDE_PROJECT_DIR/.devcontainer/setup.sh\" >&2"
+          },
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || docker info >/dev/null 2>&1 || { nohup dockerd --registry-mirror=https://mirror.gcr.io >/tmp/dockerd.log 2>&1 & }"
+          }
+        ]
+      }
+    ]
+  }
+}
