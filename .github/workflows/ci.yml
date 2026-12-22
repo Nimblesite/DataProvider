@@ -103,8 +103,38 @@ jobs:
           make _test_dotnet DOTNET_TEST_PROJECTS="DataProvider/Nimblesite.DataProvider.Tests
           DataProvider/Nimblesite.DataProvider.Example.Tests"
 
-      # Implements [MIG-AOT-CI]: the release ships DataProviderMigrate as a Native AOT
-      # binary, so every PR proves that publish and the native smoke tests still pass.
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-dataprovider
+          path: '**/TestResults/*.trx'
+
+  # Implements [MIG-AOT-CI]: the release ships DataProviderMigrate as a Native AOT
+  # binary, so every PR proves that publish and the native smoke tests still pass.
+  # Its own job, so the lint and test job stays inside its limit on a cold cache.
+  native-aot:
+    name: Native AOT (DataProviderMigrate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET (9 + 10)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.fsproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
       - name: Install Linux AOT toolchain
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
@@ -117,13 +147,6 @@ jobs:
         run: >-
           dotnet test Migration/Nimblesite.DataProvider.Migration.Tests
           --filter "FullyQualifiedName~NativeAotMigrateSmokeTests"
-
-      - name: Upload test results
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: test-results-dataprovider
-          path: '**/TestResults/*.trx'
 
   # Track 2: Build All -> LQL Tests -> Migration Tests -> Sync Tests
   build-and-test:
@@ -389,6 +412,7 @@ jobs:
     if: always()
     needs:
       - lint-and-dataprovider
+      - native-aot
       - build-and-test
       - extension-tests
       - deslop
@@ -402,7 +426,7 @@ jobs:
           results='${{ toJSON(needs) }}'
           echo "$results"
           fail=0
-          for job in lint-and-dataprovider build-and-test extension-tests deslop security; do
+          for job in lint-and-dataprovider native-aot build-and-test extension-tests deslop security; do
             result=$(echo "$results" | jq -r --arg j "$job" '.[$j].result')
             if [ "$job" = "security" ] && [ "$result" = "skipped" ]; then
               continue
