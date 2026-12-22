@@ -430,11 +430,29 @@ public sealed partial class DataProviderMigrateIntegrityTests(PostgresContainerF
             ),
             comparisonType: StringComparison.Ordinal
         );
+        Assert.Equal(expected: logical, actual: PolicyPredicate(name: "p_grouping"));
+        // A text cast changes how the operands compare, and LIKE and JSON
+        // operators have no canonical spelling: all must reach PostgreSQL as declared.
         Assert.Equal(
-            expected: logical,
-            actual: Scalar(sql: "SELECT qual FROM pg_policies WHERE policyname = 'p_grouping'")
+            expected: "CHECK (((a)::text < (b)::text))",
+            actual: CheckDefinition(name: "ck_grouping_text_cast")
+        );
+        Assert.Equal(
+            expected: "((a)::text < (b)::text)",
+            actual: PolicyPredicate(name: "p_grouping_text_cast")
+        );
+        Assert.Equal(
+            expected: "((d ~~ 'x%'::text) AND (a > 0))",
+            actual: PolicyPredicate(name: "p_grouping_like")
+        );
+        Assert.Equal(
+            expected: "((j ->> 'k'::text) = d)",
+            actual: PolicyPredicate(name: "p_grouping_json")
         );
     }
+
+    private string PolicyPredicate(string name) =>
+        Scalar(sql: $"SELECT qual FROM pg_policies WHERE policyname = '{name}'");
 
     private string CheckDefinition(string name) =>
         Scalar(

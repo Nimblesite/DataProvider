@@ -35,7 +35,7 @@ public static partial class PostgresPolicyCatalogNormalizer
             schemaName: schemaName
         );
         return result is SchemaOk ok
-            ? Normalize(connection: connection, live: ok.Value, desired: ok.Value)
+            ? NormalizeAgainst(connection: connection, live: null, desired: ok.Value)
             : result;
     }
 
@@ -53,14 +53,28 @@ public static partial class PostgresPolicyCatalogNormalizer
         NpgsqlConnection connection,
         SchemaDefinition live,
         SchemaDefinition desired
+    ) => NormalizeAgainst(connection: connection, live: live, desired: desired);
+
+    // A null live schema canonicalizes every predicate (the live side itself).
+    // Otherwise a desired predicate takes the canonical form only when the live
+    // object already has it; any other predicate stays exactly as declared,
+    // because the canonical form is a comparison key that drops casts and is
+    // never safe to hand to PostgreSQL as DDL.
+    private static SchemaResult NormalizeAgainst(
+        NpgsqlConnection connection,
+        SchemaDefinition? live,
+        SchemaDefinition desired
     )
     {
         try
         {
-            var existing = live.Tables.Select(t => (t.Schema, t.Name)).ToHashSet();
+            var liveTables = live?.Tables.ToDictionary(t => (t.Schema, t.Name));
             var tables = desired
                 .Tables.Select(t =>
-                    existing.Contains((t.Schema, t.Name)) ? NormalizeTable(connection, t) : t
+                    liveTables is null ? NormalizeTable(connection, t, live: null)
+                    : liveTables.TryGetValue((t.Schema, t.Name), out var liveTable)
+                        ? NormalizeTable(connection, t, liveTable)
+                    : t
                 )
                 .ToArray();
             return new SchemaResult.Ok<SchemaDefinition, MigrationError>(
@@ -80,14 +94,62 @@ public static partial class PostgresPolicyCatalogNormalizer
 
     private static TableDefinition NormalizeTable(
         NpgsqlConnection connection,
-        TableDefinition table
+        TableDefinition table,
+        TableDefinition? live
     )
     {
+        string Settle(string declared, Func<TableDefinition, string?> liveText) =>
+            CanonicalizeClause(connection, table, declared, lql: null, name: table.Name)
+                is { } canonical
+            && (live is null || canonical == liveText(live))
+                ? canonical
+                : declared;
+
         var normalized = table with
         {
-            Columns = NormalizeColumns(connection, table),
-            CheckConstraints = NormalizeChecks(connection, table),
-            Indexes = NormalizeIndexes(connection, table),
+            Columns = table
+                .Columns.Select(c =>
+                    c.CheckConstraint is null
+                        ? c
+                        : c with
+                        {
+                            CheckConstraint = Settle(
+                                c.CheckConstraint,
+                                l =>
+                                    l.Columns.FirstOrDefault(lc =>
+                                        lc.Name == c.Name
+                                    )?.CheckConstraint
+                            ),
+                        }
+                )
+                .ToArray(),
+            CheckConstraints = table
+                .CheckConstraints.Select(cc =>
+                    cc with
+                    {
+                        Expression = Settle(
+                            cc.Expression,
+                            l =>
+                                l.CheckConstraints.FirstOrDefault(lc =>
+                                    lc.Name == cc.Name
+                                )?.Expression
+                        ),
+                    }
+                )
+                .ToArray(),
+            Indexes = table
+                .Indexes.Select(i =>
+                    i.Filter is null
+                        ? i
+                        : i with
+                        {
+                            Filter = Settle(
+                                i.Filter,
+                                l => l.Indexes.FirstOrDefault(li => li.Name == i.Name)?.Filter
+                            ),
+                        }
+                )
+                .ToArray(),
         };
         return normalized.RowLevelSecurity is not { } rls
             ? normalized
@@ -96,78 +158,38 @@ public static partial class PostgresPolicyCatalogNormalizer
                 RowLevelSecurity = rls with
                 {
                     Policies = rls
-                        .Policies.Select(p => NormalizePolicy(connection, table, p))
+                        .Policies.Select(p =>
+                            NormalizePolicy(
+                                connection,
+                                table,
+                                p,
+                                live is null,
+                                live?.RowLevelSecurity?.Policies.FirstOrDefault(lp =>
+                                    lp.Name == p.Name
+                                )
+                            )
+                        )
                         .ToArray(),
                 },
             };
     }
 
-    private static ColumnDefinition[] NormalizeColumns(
-        NpgsqlConnection connection,
-        TableDefinition table
-    ) =>
-        table
-            .Columns.Select(c =>
-                c.CheckConstraint is null
-                    ? c
-                    : c with
-                    {
-                        CheckConstraint = Canonicalize(connection, table, c.CheckConstraint),
-                    }
-            )
-            .ToArray();
-
-    private static CheckConstraintDefinition[] NormalizeChecks(
-        NpgsqlConnection connection,
-        TableDefinition table
-    ) =>
-        table
-            .CheckConstraints.Select(cc =>
-                cc with
-                {
-                    Expression = Canonicalize(connection, table, cc.Expression),
-                }
-            )
-            .ToArray();
-
-    private static IndexDefinition[] NormalizeIndexes(
-        NpgsqlConnection connection,
-        TableDefinition table
-    ) =>
-        table
-            .Indexes.Select(i =>
-                i.Filter is null ? i : i with { Filter = Canonicalize(connection, table, i.Filter) }
-            )
-            .ToArray();
-
-    private static string Canonicalize(
-        NpgsqlConnection connection,
-        TableDefinition table,
-        string expression
-    ) =>
-        CanonicalizeClause(connection, table, expression, lql: null, name: table.Name)
-        ?? expression;
-
     private static RlsPolicyDefinition NormalizePolicy(
         NpgsqlConnection connection,
         TableDefinition table,
-        RlsPolicyDefinition policy
+        RlsPolicyDefinition policy,
+        bool always,
+        RlsPolicyDefinition? live
     )
     {
-        var usingSql = CanonicalizeClause(
-            connection,
-            table,
-            policy.UsingSql,
-            policy.UsingLql,
-            policy.Name
-        );
-        var checkSql = CanonicalizeClause(
-            connection,
-            table,
-            policy.WithCheckSql,
-            policy.WithCheckLql,
-            policy.Name
-        );
+        string? Settle(string? sql, string? lql, string? liveSql) =>
+            CanonicalizeClause(connection, table, sql, lql, policy.Name) is { } canonical
+            && (always || canonical == liveSql)
+                ? canonical
+                : null;
+
+        var usingSql = Settle(policy.UsingSql, policy.UsingLql, live?.UsingSql);
+        var checkSql = Settle(policy.WithCheckSql, policy.WithCheckLql, live?.WithCheckSql);
         return policy with
         {
             UsingSql = usingSql ?? policy.UsingSql,
