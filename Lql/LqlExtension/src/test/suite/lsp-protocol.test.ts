@@ -388,7 +388,7 @@ suite("LSP Protocol E2E Tests", function () {
     client.notify("initialized", {});
     // Safe: the LSP server always returns an object with capabilities
     assert.ok(isRecord(result), "Initialize result must be an object");
-    return result as LspInitializeResult;
+    return result;
   }
 
   // Implements [LQL-HOVER-TEST-REQUEST].
@@ -401,7 +401,7 @@ suite("LSP Protocol E2E Tests", function () {
     const raw = await requestAt("textDocument/hover", uri, position);
     assert.ok(raw !== null && raw !== undefined, message);
     // Safe: LSP hover response always has this shape when non-null
-    return raw as LspHoverResult;
+    return raw;
   }
 
   /** Open a document and wait for diagnostics */
@@ -1501,7 +1501,7 @@ let final_report = users_active
     assert.ok(symbols !== undefined, "Must get symbol result (even if empty array)");
 
     // Step 6: Request formatting
-    void (await client.request("textDocument/formatting", {
+    (await client.request("textDocument/formatting", {
       textDocument: { uri: "file:///test/full_workflow.lql" },
       options: { tabSize: 4, insertSpaces: true },
     }));
