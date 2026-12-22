@@ -21,7 +21,7 @@
          used (AOT-safe). The reflection-based Serializer/Deserializer builders are
          not referenced; schema YAML is read/written by SchemaYamlSerializer's
          hand-written, reflection-free mapper. -->
-    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>
