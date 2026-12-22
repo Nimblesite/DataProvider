@@ -40,4 +40,4 @@ Each new conversation runs the install command in [.agents/environment.json](.ag
 
 ## Tests that need Docker
 
-The Postgres and SQL Server tests start containers. Claude cloud sessions start Docker by themselves. In Codex or Antigravity, start it first with `sudo dockerd &` if `docker info` fails. A cloud machine shares its address with others, so Docker Hub sometimes answers "pull rate limit": wait a minute and run the test again.
+The Postgres and SQL Server tests start containers. Claude cloud sessions start Docker by themselves. In Codex or Antigravity, start it first with `sudo dockerd --registry-mirror=https://mirror.gcr.io &` if `docker info` fails. Cloud machines share their address with others, so Docker Hub often refuses them; Google's mirror of it avoids that.

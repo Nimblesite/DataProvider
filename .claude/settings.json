@@ -10,7 +10,7 @@
           },
           {
             "type": "command",
-            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || docker info >/dev/null 2>&1 || { nohup dockerd >/tmp/dockerd.log 2>&1 & }"
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || docker info >/dev/null 2>&1 || { nohup dockerd --registry-mirror=https://mirror.gcr.io >/tmp/dockerd.log 2>&1 & }"
           }
         ]
       }
