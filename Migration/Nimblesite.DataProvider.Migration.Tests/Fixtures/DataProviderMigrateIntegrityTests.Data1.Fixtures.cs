@@ -625,6 +625,8 @@ public partial class DataProviderMigrateIntegrityTests
               - { name: a, type: Int, isNullable: false }
               - { name: b, type: Int, isNullable: false }
               - { name: c, type: Int, isNullable: false }
+              - { name: d, type: Text, isNullable: true }
+              - { name: j, type: Json, isNullable: true }
             primaryKey: { columns: [id] }
         {{(
             predicates is not { } p
@@ -637,6 +639,8 @@ public partial class DataProviderMigrateIntegrityTests
                           expression: "{p.Arithmetic}"
                         - name: ck_grouping_cast
                           expression: "(a::numeric / b) > 0.5"
+                        - name: ck_grouping_text_cast
+                          expression: "a::text < b::text"
                       indexes:
                         - name: ix_grouping_logical
                           columns: [a]
@@ -648,6 +652,15 @@ public partial class DataProviderMigrateIntegrityTests
                           - name: p_grouping
                             operations: [Select]
                             usingSql: "{p.Logical}"
+                          - name: p_grouping_text_cast
+                            operations: [Select]
+                            usingSql: "a::text < b::text"
+                          - name: p_grouping_like
+                            operations: [Select]
+                            usingSql: "d LIKE 'x%' AND a > 0"
+                          - name: p_grouping_json
+                            operations: [Select]
+                            usingSql: "j ->> 'k' = d"
                   """
         )}}
         """;
