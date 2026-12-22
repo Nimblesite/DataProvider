@@ -37,3 +37,7 @@ Each new conversation runs the install command in [.agents/environment.json](.ag
 2. Under **Add Resource**, choose **GitHub**, approve access if asked, and select `Nimblesite/DataProvider`.
 
 **On your phone:** open the Antigravity app, select **Remote**, then pick the `DataProvider` project.
+
+## Tests that need Docker
+
+The Postgres and SQL Server tests start containers. Claude cloud sessions start Docker by themselves. In Codex or Antigravity, start it first with `sudo dockerd &` if `docker info` fails. A cloud machine shares its address with others, so Docker Hub sometimes answers "pull rate limit": wait a minute and run the test again.
